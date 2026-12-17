@@ -2251,7 +2251,9 @@ await main_async_def()
         // PyProxy のまま postMessage すると DataCloneError になる（アプリ側では自動変換しない）。
         function js_post_message(cmd, target = "host", origin = "*", obj = {}, args = []) {
             return new Promise((resolve, reject) => {
-                console.log("# called_js_post_message :", cmd)
+                if (dev_flag === true && log_flag === true) {
+                    console.log("# called_js_post_message :", cmd) // 高頻度リスクlog
+                }
 
                 if (target == "host") { // host_frame に post_message
                     const req_id = "req_" + Date.now() + "_" + Math.random().toString(36).substr(2, 9); // 一意のリクエストIDを生成
@@ -8415,6 +8417,11 @@ sys.stderr = Web_Stdout()
                 return url_params.get("dev") === "true" ? true : false
             })();
 
+            const log_flag = (() => { // logフラグがあるか判定
+                const url_params = new URLSearchParams(window.location.search);
+                return url_params.get("log") === "true" ? true : false
+            })();
+
             //-------------------------------------------------------- ### ステートフルモード (state クエリ) ###
             // Script_Explorer (local_upload) を Host localStorage に保持するオプトイン。
             // キーは小文字 state、値は "ful" のみ有効（State 大文字 / "1" / "full" 等は無効）。
@@ -10435,7 +10442,9 @@ sys.stderr = Web_Stdout()
                 }
 
                 dummy_response(request_data) {
-                    console.log("// dummy Modbus フレームを作成");
+                    if (dev_flag === true && log_flag === true) {
+                        console.log("// dummy Modbus フレームを作成"); // 高頻度リスクlog
+                    }
                     const add_num = [0x00, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x16, 0x17][11]; // アドレス
                     const request_base = new Uint8Array([0x01, 0x03, 0x00, add_num, 0x00, 0x01]); // [0x01, 0x03, 0x00, 0x0B, 0x00, 0x01, 0xF5, 0xC8]
                     const crc = SPM.calculate_crc(request_base);
@@ -10471,7 +10480,9 @@ sys.stderr = Web_Stdout()
 
                     // 実際の通信を模して、グローバルの受信バッファにプッシュする
                     // これにより Python 側の定期実行処理が「データが届いた」と誤認して処理を開始できる
-                    console.log("# response :", response);
+                    if (dev_flag === true && log_flag === true) {
+                        console.log("# response :", response); // 高頻度リスクlog
+                    }
                     frame.contentWindow.postMessage({ cmd: "serial_rx", data: response }, "*");
                     return "Dummy Sent";
                 }
@@ -13152,7 +13163,9 @@ ${newRawLog}`;
                     }
                 })();
 
-                console.log("# get_post_message #", data);
+                if (dev_flag === true && log_flag === true && !data) {
+                    console.log("# get_post_message #", data); // 高頻度リスクlog
+                }
 
                 //-------------------------------------------------------- ### Explorer DnD 制御（IDE → Host: VFS / Script）
                 if (event.source === frame.contentWindow && data && typeof data.cmd === "string") {
