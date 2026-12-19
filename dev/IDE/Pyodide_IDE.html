@@ -2098,7 +2098,10 @@
         var pyodide_js;
         let js_map_global_data = new Map();
         let js_obj_global_data = {};
-        const max_print_len = 100000;
+        const py_log_lines = [];
+        const MAX_PRINT_LINES = 200;
+        const MAX_PARTIAL_LEN = 4096;
+        let py_log_partial = "";
         let editor = null;
         let file_name_val = null;
         let interrupt_buffer = null;
@@ -2112,11 +2115,13 @@
         const plot_container_element = document.getElementById("plot_container");
         const spreadsheet_container_element = document.getElementById("spreadsheet_container");
         const tab_bar_element = document.getElementById("tab_bar_container");
+
         //-------------------------------------------------------- ### footer_element
         const footer_area_container_element = document.getElementById("footer_area_container"); // (py_result_area & js_result_area & extension_area)
         const py_result_area_element = document.getElementById("py_result_area");
         const js_result_area_element = document.getElementById("js_result_area");
         const extension_area_element = document.getElementById("extension_area");
+
         //-------------------------------------------------------- ### sidebar_element
         const sidebar_area_container_element = document.getElementById("sidebar_area_container"); // (script_exp & vfs_exp & outline)
         const script_container_element = document.getElementById("script_explorer_container");
@@ -2128,6 +2133,7 @@
         const footer_resizer_h_element = document.getElementById("footer_resizer_h"); // (editor <-> footer)
         const footer_resizer_v_element = document.getElementById("output_resizer_v"); // (py_result_area <-> js_result_area)
         const footer_resizer_v2_element = document.getElementById("output_resizer_v2"); // (js_result_area <-> extension_area)
+
         //-------------------------------------------------------- ### sidebar_resizer_element
         const sidebar_resizer_v_element = document.getElementById("sidebar_resizer_v"); // (sidebar <-> (editor & footer))
         const sidebar_resizer_h_element = document.getElementById("sidebar_resizer_h"); // (Script_Explorer <-> VFS_Explorer)
@@ -2328,15 +2334,26 @@ await main_async_def()
 
         //-------------------------------------------------------- ### js_print ###
         function js_print(data) {
-            if (py_result_area_element.value.length > max_print_len + 1000) { // バッファを持たせて頻度を下げる
-                py_result_area_element.value = "[...Logs truncated...]\n" + py_result_area_element.value.substring(py_result_area_element.value.length - max_print_len);
+            py_log_partial += String(data);
+            if (py_log_partial.includes("\n")) {
+                const parts = py_log_partial.split("\n");
+                py_log_partial = parts.pop();
+                for (const line of parts) {
+                    py_log_lines.push(line);
+                }
+                if (py_log_lines.length > MAX_PRINT_LINES) {
+                    py_log_lines.splice(0, py_log_lines.length - MAX_PRINT_LINES);
+                }
+                py_result_area_element.value =
+                    py_log_lines.join("\n") + (py_log_partial ? "\n" + py_log_partial : "");
+                py_result_area_element.scrollTop = py_result_area_element.scrollHeight; // 自動スクロール
             }
-            py_result_area_element.setRangeText(data, py_result_area_element.value.length, py_result_area_element.value.length, "end"); // 末尾に追加
-            py_result_area_element.scrollTop = py_result_area_element.scrollHeight; // 自動スクロール
         }
 
         //-------------------------------------------------------- ### js_print_clear ###
         function js_print_clear() {
+            py_log_lines.length = 0;
+            py_log_partial = "";
             py_result_area_element.value = "";
         }
 
@@ -13684,7 +13701,9 @@ ${newRawLog}`;
 
                 try {
                     openerWin.postMessage(outbound, "*");
-                    console.log("# host_frame_log : gas_call forwarded to opener:", funcName, reqId);
+                    if (dev_flag === true && log_flag === true) {
+                        console.log("# host_frame_log : gas_call forwarded to opener:", funcName, reqId); // 高頻度リスク
+                    }
                 } catch (postErr) {
                     replyGasCallToIde(
                         reqId,
