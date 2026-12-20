@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pyodide_IDE(v1.12.042)</title>
+    <title>Pyodide_IDE(v1.12.044)</title>
     <link rel="icon" type="image/png" href="favicon.png">
 
     <meta http-equiv="Content-Security-Policy" content="
@@ -2258,7 +2258,7 @@ await main_async_def()
         function js_post_message(cmd, target = "host", origin = "*", obj = {}, args = []) {
             return new Promise((resolve, reject) => {
                 if (dev_flag === true && log_flag === true) {
-                    console.log("# called_js_post_message :", cmd) // 高頻度リスクlog
+                    console.log("# called_js_post_message :", cmd) // 高頻度logリスク
                 }
 
                 if (target == "host") { // host_frame に post_message
@@ -2754,6 +2754,57 @@ await main_async_def()
             }
 
             return null; // 開かれているタブの中に該当ファイルが見つからない場合
+        }
+
+        //-------------------------------------------------------- ### JS_Get_Memory_Info ###
+        /**
+         * Pyodide の Wasm リニアメモリ・JS ヒープ・応答待ちリクエスト数を JSON 文字列で返す。
+         * Python 側へプリミティブ文字列で渡すことで、計測自体による JsProxy 生成を抑止する。
+         * @returns {string} JSON 文字列
+         */
+        function js_get_memory_info() {
+            let wasmBytes = null;
+            try {
+                if (pyodide_js && pyodide_js._module) {
+                    if (pyodide_js._module.HEAPU8 && typeof pyodide_js._module.HEAPU8.byteLength === "number") {
+                        wasmBytes = pyodide_js._module.HEAPU8.byteLength;
+                    } else if (
+                        pyodide_js._module.wasmMemory &&
+                        pyodide_js._module.wasmMemory.buffer &&
+                        typeof pyodide_js._module.wasmMemory.buffer.byteLength === "number"
+                    ) {
+                        wasmBytes = pyodide_js._module.wasmMemory.buffer.byteLength;
+                    }
+                }
+            } catch (e) {
+                wasmBytes = null;
+            }
+
+            let jsHeapBytes = null;
+            try {
+                if (
+                    typeof performance !== "undefined" &&
+                    performance.memory &&
+                    typeof performance.memory.usedJSHeapSize === "number"
+                ) {
+                    jsHeapBytes = performance.memory.usedJSHeapSize;
+                }
+            } catch (e) {
+                jsHeapBytes = null;
+            }
+
+            let pendingHostReqs = 0;
+            try {
+                pendingHostReqs = Object.keys(pending_host_requests).length;
+            } catch (e) {
+                pendingHostReqs = -1;
+            }
+
+            return JSON.stringify({
+                wasm_bytes: wasmBytes,
+                js_heap_bytes: jsHeapBytes,
+                pending_host_reqs: pendingHostReqs
+            });
         }
 
         //-------------------------------------------------------- ### Monacoローダー ###
@@ -7851,6 +7902,7 @@ json.dumps(result)
             pyodide_js.globals.set("js_post_message", js_post_message); // javascriptの関数をpyodideに引き渡し
             pyodide_js.globals.set("js_register_python_callback", js_register_python_callback); // javascriptの関数をpyodideに引き渡し
             pyodide_js.globals.set("js_get_csv_data", js_get_csv_data); // javascriptの関数をpyodideに引き渡し
+            pyodide_js.globals.set("js_get_memory_info", js_get_memory_info); // 追加: Wasm/JS メモリ情報取得
             if (dev_flag === true) {
                 pyodide_js.globals.set("js_inject_script", js_inject_script); // javascriptの関数をpyodideに引き渡し // JSコード挿入用関数_野心的だが危険な機能 // サンドボックス化でリスクを許容値に
             }
@@ -10460,7 +10512,7 @@ sys.stderr = Web_Stdout()
 
                 dummy_response(request_data) {
                     if (dev_flag === true && log_flag === true) {
-                        console.log("// dummy Modbus フレームを作成"); // 高頻度リスクlog
+                        console.log("// dummy Modbus フレームを作成"); // 高頻度logリスク
                     }
                     const add_num = [0x00, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x16, 0x17][11]; // アドレス
                     const request_base = new Uint8Array([0x01, 0x03, 0x00, add_num, 0x00, 0x01]); // [0x01, 0x03, 0x00, 0x0B, 0x00, 0x01, 0xF5, 0xC8]
@@ -10498,7 +10550,7 @@ sys.stderr = Web_Stdout()
                     // 実際の通信を模して、グローバルの受信バッファにプッシュする
                     // これにより Python 側の定期実行処理が「データが届いた」と誤認して処理を開始できる
                     if (dev_flag === true && log_flag === true) {
-                        console.log("# response :", response); // 高頻度リスクlog
+                        console.log("# response :", response); // 高頻度logリスク
                     }
                     frame.contentWindow.postMessage({ cmd: "serial_rx", data: response }, "*");
                     return "Dummy Sent";
@@ -13181,7 +13233,7 @@ ${newRawLog}`;
                 })();
 
                 if (dev_flag === true && log_flag === true && !data) {
-                    console.log("# get_post_message #", data); // 高頻度リスクlog
+                    console.log("# get_post_message #", data); // 高頻度logリスク
                 }
 
                 //-------------------------------------------------------- ### Explorer DnD 制御（IDE → Host: VFS / Script）
@@ -13702,7 +13754,7 @@ ${newRawLog}`;
                 try {
                     openerWin.postMessage(outbound, "*");
                     if (dev_flag === true && log_flag === true) {
-                        console.log("# host_frame_log : gas_call forwarded to opener:", funcName, reqId); // 高頻度リスク
+                        console.log("# host_frame_log : gas_call forwarded to opener:", funcName, reqId); // 高頻度logリスク
                     }
                 } catch (postErr) {
                     replyGasCallToIde(
